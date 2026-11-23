@@ -110,7 +110,11 @@ SELECT b.booking_id, b.booking_reference_no AS id, a.full_name AS c, et.type_nam
     LEFT JOIN menu_category mc ON mc.menu_category_id = mi.menu_category_id
     WHERE ba.booking_id = b.booking_id), '[]') AS addon_rows,
   COALESCE((SELECT json_agg(json_build_object('m', pm.method_name, 'a', p.amount, 'd', to_char(p.payment_date,'YYYY-MM-DD')) ORDER BY p.payment_date, p.payment_id)
+<<<<<<< HEAD
     FROM payment p JOIN payment_method pm USING (method_id) WHERE p.booking_id = b.booking_id), '[]') AS pay
+=======
+    FROM payment p JOIN payment_method pm USING (method_id) WHERE p.booking_id = b.booking_id AND p.payment_status = 'Paid'), '[]') AS pay
+>>>>>>> 0453fe3 (Added Xendit)
 FROM booking b
 JOIN account a ON a.account_id = b.client_id
 JOIN event_type et USING (event_type_id)
@@ -203,18 +207,95 @@ app.post('/api/bookings', auth('client'), wrap(async (req, res) => {
     for (const id of menuIds) await cn.query(`INSERT INTO booking_menu_item VALUES ($1,$2)`, [bid, id])
     for (const l of lines) await cn.query(`INSERT INTO booking_addon (booking_id, addon_id, menu_item_id, quantity, unit_price) VALUES ($1,$2,$3,$4,$5)`,
       [bid, l.addon_id, l.menu_item_id, l.quantity, l.unit_price])
-    await cn.query(`INSERT INTO payment (booking_id, method_id, amount) VALUES ($1,$2,$3)`, [bid, method.method_id, Math.round(total * 0.3)])  // 30% down payment
+    const down = Math.round(total * 0.3)  // 30% down payment
+    if (b.paymentMethod !== 'GCash')      // cash / bank transfer are recorded right away, like before
+      await cn.query(`INSERT INTO payment (booking_id, method_id, amount) VALUES ($1,$2,$3)`, [bid, method.method_id, down])
     await cn.query('COMMIT')
+    // GCash: the down payment stays Pending until Xendit confirms it
+    let checkoutUrl = null
+    if (b.paymentMethod === 'GCash') {
+      try { checkoutUrl = await startGcashPayment(bid, 'PCS-' + (1000 + bid), down) } catch (e) { console.error(e) }
+    }
     const out = await q(`${BOOKING_SQL} WHERE b.booking_id = $1`, [bid])
-    res.json(shape(out.rows[0]))
+    res.json({ ...shape(out.rows[0]), checkoutUrl })
   } catch (e) {
     await cn.query('ROLLBACK').catch(() => {})
     throw e
   } finally { cn.release() }
 }))
 
+<<<<<<< HEAD
 // ---------- payments ----------
 // Client pays the remaining balance (simulated, like the prototype).
+=======
+// ---------- Xendit (GCash, sandbox) ----------
+const xenditAuth = 'Basic ' + Buffer.from((process.env.XENDIT_SECRET_KEY || '') + ':').toString('base64')
+
+async function xendit(path, method = 'GET', body) {
+  const r = await fetch('https://api.xendit.co' + path, {
+    method,
+    headers: { Authorization: xenditAuth, 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body)
+  })
+  const data = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(data.message || `Xendit error ${r.status}`)
+  return data
+}
+
+// Creates a Pending payment row + a Xendit invoice, and returns the checkout page link.
+async function startGcashPayment(bookingId, ref, amount) {
+  // earlier unpaid attempts for this booking are no longer valid
+  await q(`UPDATE payment SET payment_status = 'Cancelled' WHERE booking_id = $1 AND payment_status = 'Pending'`, [bookingId])
+  const m = (await q(`SELECT method_id FROM payment_method WHERE method_name = 'GCash'`)).rows[0]
+  const p = (await q(`INSERT INTO payment (booking_id, method_id, amount, payment_status)
+    VALUES ($1,$2,$3,'Pending') RETURNING payment_id`, [bookingId, m.method_id, amount])).rows[0]
+  const externalId = `${ref}-P${p.payment_id}`
+  const inv = await xendit('/v2/invoices', 'POST', {
+    external_id: externalId,
+    amount,
+    currency: 'PHP',
+    description: `Pastora's Catering ${ref}`,
+    payment_methods: ['GCASH'],
+    invoice_duration: 3600,
+    success_redirect_url: `${process.env.CLIENT_ORIGIN}/#payments`,
+    failure_redirect_url: `${process.env.CLIENT_ORIGIN}/#payments`
+  })
+  await q(`UPDATE payment SET reference_no = $2, xendit_invoice_id = $3, checkout_url = $4 WHERE payment_id = $1`,
+    [p.payment_id, externalId, inv.id, inv.invoice_url])
+  return inv.invoice_url
+}
+
+// Marks a payment Paid / Expired from a Xendit invoice. Safe to run more than once.
+async function applyInvoice(inv) {
+  const status = ['PAID', 'SETTLED'].includes(inv.status) ? 'Paid' : inv.status === 'EXPIRED' ? 'Expired' : null
+  if (!status) return
+  await q(`UPDATE payment SET payment_status = $2::varchar,
+      payment_date = CASE WHEN $2::varchar = 'Paid' THEN NOW() ELSE payment_date END
+    WHERE xendit_invoice_id = $1 AND payment_status = 'Pending'`, [inv.id, status])
+}
+
+// Xendit calls this when an invoice is paid or expires.
+app.post('/api/webhooks/xendit', wrap(async (req, res) => {
+  const token = process.env.XENDIT_CALLBACK_TOKEN
+  if (!token || req.headers['x-callback-token'] !== token) return fail(res, 401, 'Invalid token')
+  await applyInvoice(req.body)
+  res.sendStatus(200)
+}))
+
+// Fallback if the webhook never arrives (e.g. tunnel is down): ask Xendit directly about this client's pending invoices.
+app.post('/api/payments/sync', auth('client'), wrap(async (req, res) => {
+  const pend = await q(`SELECT p.xendit_invoice_id FROM payment p JOIN booking b USING (booking_id)
+    WHERE b.client_id = $1 AND p.payment_status = 'Pending' AND p.xendit_invoice_id IS NOT NULL`, [req.user.id])
+  for (const r of pend.rows) {
+    try { await applyInvoice(await xendit(`/v2/invoices/${r.xendit_invoice_id}`)) } catch (e) { console.error(e) }
+  }
+  const out = await q(`${BOOKING_SQL} WHERE b.client_id = $1 ORDER BY b.booking_id`, [req.user.id])
+  res.json(out.rows.map(shape))
+}))
+
+// ---------- payments ----------
+// Client pays the remaining balance. GCash goes through Xendit; other methods are simulated like the prototype.
+>>>>>>> 0453fe3 (Added Xendit)
 app.post('/api/bookings/:ref/payments', auth('client'), wrap(async (req, res) => {
   const r = await q(`${BOOKING_SQL} WHERE b.booking_reference_no = $1 AND b.client_id = $2`, [req.params.ref, req.user.id])
   if (!r.rowCount) return fail(res, 404, 'Booking not found.')
@@ -222,6 +303,13 @@ app.post('/api/bookings/:ref/payments', auth('client'), wrap(async (req, res) =>
   if (bal <= 0) return fail(res, 400, 'Already fully paid.')
   const m = await q(`SELECT method_id FROM payment_method WHERE method_name = $1`, [req.body.method])
   if (!m.rowCount) return fail(res, 400, 'Unknown payment method.')
+<<<<<<< HEAD
+=======
+  if (req.body.method === 'GCash') {
+    const checkoutUrl = await startGcashPayment(r.rows[0].booking_id, req.params.ref, bal)
+    return res.json({ ...b, checkoutUrl })
+  }
+>>>>>>> 0453fe3 (Added Xendit)
   await q(`INSERT INTO payment (booking_id, method_id, amount) VALUES ($1,$2,$3)`, [r.rows[0].booking_id, m.rows[0].method_id, bal])
   res.json(shape((await q(`${BOOKING_SQL} WHERE b.booking_id = $1`, [r.rows[0].booking_id])).rows[0]))
 }))

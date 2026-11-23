@@ -56,7 +56,12 @@ export default function Booking({ date, bookings, setBookings, setLast, setDate,
     if (!valid) return
     setErr('')
     api.createBooking({ eventType: f.t, date, startTime: f.h, venue: f.v, guests, outside: f.out, requests: f.r, menu: f.menu, addons: f.ad, paymentMethod: f.y })
-      .then(b => { setBookings([...bookings, b]); setLast(b); setDate(null); go('confirm') })
+      .then(b => {
+        setBookings([...bookings, b]); setDate(null)
+        if (b.checkoutUrl) location.href = b.checkoutUrl      // GCash: go to Xendit's checkout page
+        else if (!b.pay.length) go('payments')                // GCash invoice failed: retry from the Payments page
+        else { setLast(b); go('confirm') }                    // cash / bank transfer: same as before
+      })
       .catch(e => setErr(e.message))
   }
   const onSubmit = e => { e.preventDefault(); if (step < 4) setStep(step + 1); else submit() }

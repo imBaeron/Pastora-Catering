@@ -25,5 +25,6 @@ export const api = {
   bookings: () => call('/bookings'),
   createBooking: b => call('/bookings', 'POST', b),
   pay: (ref, method) => call(`/bookings/${ref}/payments`, 'POST', { method }),
+  syncPayments: () => call('/payments/sync', 'POST'),
   setStatus: (ref, status) => call(`/bookings/${ref}/status`, 'PATCH', { status })
 }
