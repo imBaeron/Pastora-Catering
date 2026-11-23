@@ -59,8 +59,8 @@ export default function Booking({ date, bookings, setBookings, setLast, setDate,
       .then(b => {
         setBookings([...bookings, b]); setDate(null)
         if (b.checkoutUrl) location.href = b.checkoutUrl      // GCash: go to Xendit's checkout page
-        else if (!b.pay.length) go('payments')                // GCash invoice failed: retry from the Payments page
-        else { setLast(b); go('confirm') }                    // cash / bank transfer: same as before
+        else if (f.y === 'GCash') go('payments')              // GCash invoice failed: retry from the Payments page
+        else { setLast(b); go('confirm') }                    // cash / bank transfer: waits for admin confirmation
       })
       .catch(e => setErr(e.message))
   }
@@ -158,7 +158,8 @@ export default function Booking({ date, bookings, setBookings, setLast, setDate,
               ))}
             </div>
             <label>Special requests<textarea rows="3" placeholder="Allergies, themes, or other notes" value={f.r} onChange={e => set('r', e.target.value)} /></label>
-            <label>Down payment method<select value={f.y} onChange={e => set('y', e.target.value)}>{Y.map(x => <option key={x}>{x}</option>)}</select></label>
+            <label>Payment method<select value={f.y} onChange={e => set('y', e.target.value)}>{Y.map(x => <option key={x}>{x}</option>)}</select></label>
+            <p className="lg">{f.y === 'GCash' ? 'GCash: you pay the full amount now and your booking is fully paid.' : '30% down payment. Pastora’s confirms it once the payment is received.'}</p>
           </>}
 
           <div className="row" style={{ marginTop: 24 }}>
@@ -170,7 +171,7 @@ export default function Booking({ date, bookings, setBookings, setLast, setDate,
           {err && <p className="err">{err}</p>}
         </div>
 
-        <Summary perHead={perHead} guests={guests} base={base} extras={extras} total={total} picked={picked} needed={needed} out={f.out} />
+        <Summary perHead={perHead} guests={guests} base={base} extras={extras} total={total} picked={picked} needed={needed} out={f.out} gcash={f.y === 'GCash'} />
       </form>
     </div>
   )

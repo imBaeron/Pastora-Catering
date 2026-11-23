@@ -9,16 +9,21 @@ function PayCard({ b, onPay }) {
   const { paymentMethods: Y } = useCatalog()
   const [m, setM] = useState(Y[0])
   const bal = tot(b) - paid(b)
+  const waiting = (b.pending || []).filter(x => x.m !== 'GCash')      // cash payments the admin has not confirmed yet
+  const due = bal - waiting.reduce((s, x) => s + x.a, 0)
   return (
     <div className="card" style={{ marginBottom: 12 }}>
       <div className="row"><b>{b.id}</b><Badge s={b.s} /></div>
       {b.t} on {b.d}, {b.g} guests
       <div className="row"><span>Total {M(tot(b))}</span><span>Paid {M(paid(b))}</span><b>Balance {M(bal)}</b></div>
       {b.pay.map((x, i) => <div className="row lg" key={i}><span>{x.d}, {x.m}</span><span>{M(x.a)}</span></div>)}
-      {bal > 0
-        ? <div className="row"><select style={{ maxWidth: 180 }} value={m} onChange={e => setM(e.target.value)}>{Y.map(y => <option key={y}>{y}</option>)}</select>
-            <button className="btn sm" onClick={() => onPay(b.id, m)}>Pay balance {M(bal)}</button></div>
-        : <p className="lg">Fully paid.</p>}
+      {waiting.map((x, i) => <div className="row lg" key={'w' + i}><span>{x.m}, awaiting admin confirmation</span><span>{M(x.a)}</span></div>)}
+      {bal <= 0
+        ? <p className="lg">Fully paid.</p>
+        : due > 0
+          ? <div className="row"><select style={{ maxWidth: 180 }} value={m} onChange={e => setM(e.target.value)}>{Y.map(y => <option key={y}>{y}</option>)}</select>
+              <button className="btn sm" onClick={() => onPay(b.id, m)}>Pay balance {M(due)}</button></div>
+          : <p className="lg">Waiting for Pastora’s to confirm your payment.</p>}
     </div>
   )
 }

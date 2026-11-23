@@ -110,7 +110,9 @@ SELECT b.booking_id, b.booking_reference_no AS id, a.full_name AS c, et.type_nam
     LEFT JOIN menu_category mc ON mc.menu_category_id = mi.menu_category_id
     WHERE ba.booking_id = b.booking_id), '[]') AS addon_rows,
   COALESCE((SELECT json_agg(json_build_object('m', pm.method_name, 'a', p.amount, 'd', to_char(p.payment_date,'YYYY-MM-DD')) ORDER BY p.payment_date, p.payment_id)
-    FROM payment p JOIN payment_method pm USING (method_id) WHERE p.booking_id = b.booking_id AND p.payment_status = 'Paid'), '[]') AS pay
+    FROM payment p JOIN payment_method pm USING (method_id) WHERE p.booking_id = b.booking_id AND p.payment_status = 'Paid'), '[]') AS pay,
+  COALESCE((SELECT json_agg(json_build_object('id', p.payment_id, 'm', pm.method_name, 'a', p.amount) ORDER BY p.payment_id)
+    FROM payment p JOIN payment_method pm USING (method_id) WHERE p.booking_id = b.booking_id AND p.payment_status = 'Pending'), '[]') AS pending
 FROM booking b
 JOIN account a ON a.account_id = b.client_id
 JOIN event_type et USING (event_type_id)
@@ -131,7 +133,7 @@ function shape(r) {
   const paid = r.pay.reduce((s, p) => s + p.a, 0)
   const total = r.rate * r.g + extras
   return { id: r.id, c: r.c, t: r.t, d: r.d, g: r.g, s: r.s, v: r.v, h: r.h, r: r.r, out: r.out,
-    menu, addons, addonLines, pay: r.pay, rate: r.rate, addonTotal: extras, total, paid }
+    menu, addons, addonLines, pay: r.pay, pending: r.pending, rate: r.rate, addonTotal: extras, total, paid }
 }
 
 app.get('/api/bookings', auth(), wrap(async (req, res) => {
@@ -203,14 +205,16 @@ app.post('/api/bookings', auth('client'), wrap(async (req, res) => {
     for (const id of menuIds) await cn.query(`INSERT INTO booking_menu_item VALUES ($1,$2)`, [bid, id])
     for (const l of lines) await cn.query(`INSERT INTO booking_addon (booking_id, addon_id, menu_item_id, quantity, unit_price) VALUES ($1,$2,$3,$4,$5)`,
       [bid, l.addon_id, l.menu_item_id, l.quantity, l.unit_price])
-    const down = Math.round(total * 0.3)  // 30% down payment
-    if (b.paymentMethod !== 'GCash')      // cash / bank transfer are recorded right away, like before
-      await cn.query(`INSERT INTO payment (booking_id, method_id, amount) VALUES ($1,$2,$3)`, [bid, method.method_id, down])
+    // GCash pays the full amount now. Cash / bank transfer: a 30% down payment that the admin confirms once received.
+    const isGcash = b.paymentMethod === 'GCash'
+    const amount = isGcash ? Math.round(total * 100) / 100 : Math.round(total * 0.3)
+    if (!isGcash)
+      await cn.query(`INSERT INTO payment (booking_id, method_id, amount, payment_status) VALUES ($1,$2,$3,'Pending')`, [bid, method.method_id, amount])
     await cn.query('COMMIT')
-    // GCash: the down payment stays Pending until Xendit confirms it
+    // GCash: the payment stays Pending until Xendit confirms it
     let checkoutUrl = null
-    if (b.paymentMethod === 'GCash') {
-      try { checkoutUrl = await startGcashPayment(bid, 'PCS-' + (1000 + bid), down) } catch (e) { console.error(e) }
+    if (isGcash) {
+      try { checkoutUrl = await startGcashPayment(bid, 'PCS-' + (1000 + bid), amount) } catch (e) { console.error(e) }
     }
     const out = await q(`${BOOKING_SQL} WHERE b.booking_id = $1`, [bid])
     res.json({ ...shape(out.rows[0]), checkoutUrl })
@@ -290,15 +294,28 @@ app.post('/api/payments/sync', auth('client'), wrap(async (req, res) => {
 app.post('/api/bookings/:ref/payments', auth('client'), wrap(async (req, res) => {
   const r = await q(`${BOOKING_SQL} WHERE b.booking_reference_no = $1 AND b.client_id = $2`, [req.params.ref, req.user.id])
   if (!r.rowCount) return fail(res, 404, 'Booking not found.')
-  const b = shape(r.rows[0]), bal = b.total - b.paid
-  if (bal <= 0) return fail(res, 400, 'Already fully paid.')
+  // cash payments already submitted and waiting for the admin do not need to be paid again
+  const waiting = r.rows[0].pending.filter(x => x.m !== 'GCash').reduce((s, x) => s + x.a, 0)
+  const b = shape(r.rows[0]), bal = b.total - b.paid - waiting
+  if (bal <= 0) return fail(res, 400, waiting ? 'Your cash payment is waiting for admin confirmation.' : 'Already fully paid.')
   const m = await q(`SELECT method_id FROM payment_method WHERE method_name = $1`, [req.body.method])
   if (!m.rowCount) return fail(res, 400, 'Unknown payment method.')
   if (req.body.method === 'GCash') {
     const checkoutUrl = await startGcashPayment(r.rows[0].booking_id, req.params.ref, bal)
     return res.json({ ...b, checkoutUrl })
   }
-  await q(`INSERT INTO payment (booking_id, method_id, amount) VALUES ($1,$2,$3)`, [r.rows[0].booking_id, m.rows[0].method_id, bal])
+  // cash / bank transfer: recorded as Pending until the admin confirms they received it
+  await q(`INSERT INTO payment (booking_id, method_id, amount, payment_status) VALUES ($1,$2,$3,'Pending')`, [r.rows[0].booking_id, m.rows[0].method_id, bal])
+  res.json(shape((await q(`${BOOKING_SQL} WHERE b.booking_id = $1`, [r.rows[0].booking_id])).rows[0]))
+}))
+
+// Admin confirms that a cash / bank transfer payment was received.
+app.patch('/api/payments/:id/confirm', auth('admin'), wrap(async (req, res) => {
+  const r = await q(`UPDATE payment SET payment_status = 'Paid', received_by = $1, payment_date = NOW()
+    WHERE payment_id = $2 AND payment_status = 'Pending'
+      AND method_id <> (SELECT method_id FROM payment_method WHERE method_name = 'GCash') RETURNING booking_id`,
+    [req.user.id, parseInt(req.params.id, 10) || 0])
+  if (!r.rowCount) return fail(res, 404, 'No pending cash payment found.')
   res.json(shape((await q(`${BOOKING_SQL} WHERE b.booking_id = $1`, [r.rows[0].booking_id])).rows[0]))
 }))
 
