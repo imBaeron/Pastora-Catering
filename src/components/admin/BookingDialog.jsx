@@ -9,7 +9,7 @@ export default function BookingDialog({ b, onClose }) {
   return (
     <dialog open style={{ position: 'fixed', inset: 0, margin: 'auto', height: 'fit-content', zIndex: 20 }}>
       <h3>{b.id}</h3><Badge s={b.s} />
-      <p>{b.c}, {b.t}<br />{b.d} for {b.g} guests<br />Venue: {b.v || '-'}{b.out && ' (outside Calbayog City proper, transportation fee applies)'}<br />
+      <p>{b.c}, {b.t}<br />{b.d} for {b.g} guests<br />Venue: {b.v || '-'}{b.out && ' (outside Calbayog City proper, transportation fee applies)'}<br />Color motif: {b.cm || 'None'}<br />
         Rate {M(perHead(b))} per head, total {M(tot(b))}, paid {M(paid(b))}<br />Requests: {b.r || 'None'}</p>
       <MenuList menu={b.menu} />
       <AddOnList b={b} />

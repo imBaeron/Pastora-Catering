@@ -99,7 +99,7 @@ app.get('/api/calendar', wrap(async (_req, res) => {
 const BOOKING_SQL = `
 SELECT b.booking_id, b.booking_reference_no AS id, a.full_name AS c, et.type_name AS t,
   to_char(b.event_date,'YYYY-MM-DD') AS d, b.guest_count AS g, bs.status_name AS s, b.venue AS v,
-  to_char(b.start_time,'HH24:MI') AS h, b.special_requests AS r, b.is_outside_city AS out, b.price_per_head AS rate,
+  to_char(b.start_time,'HH24:MI') AS h, b.special_requests AS r, b.color_motif AS cm, b.is_outside_city AS out, b.price_per_head AS rate,
   COALESCE((SELECT json_agg(json_build_object('slot', mc.slot_id, 'item', mi.item_name))
     FROM booking_menu_item x JOIN menu_item mi USING (menu_item_id) JOIN menu_category mc USING (menu_category_id)
     WHERE x.booking_id = b.booking_id), '[]') AS menu_rows,
@@ -132,7 +132,7 @@ function shape(r) {
     cost: x.unit * x.qty * (x.basis === 'per_head' ? r.g : 1) }))
   const paid = r.pay.reduce((s, p) => s + p.a, 0)
   const total = r.rate * r.g + extras
-  return { id: r.id, c: r.c, t: r.t, d: r.d, g: r.g, s: r.s, v: r.v, h: r.h, r: r.r, out: r.out,
+  return { id: r.id, c: r.c, t: r.t, d: r.d, g: r.g, s: r.s, v: r.v, h: r.h, r: r.r, cm: r.cm || '', out: r.out,
     menu, addons, addonLines, pay: r.pay, pending: r.pending, rate: r.rate, addonTotal: extras, total, paid }
 }
 
@@ -153,6 +153,8 @@ app.post('/api/bookings', auth('client'), wrap(async (req, res) => {
     if (!et) return fail(res, 400, 'Unknown event type.')
     if (!(guests >= et.min_guests)) return fail(res, 400, `This event needs at least ${et.min_guests} guests.`)
     if (!b.venue?.trim()) return fail(res, 400, 'Venue is required.')
+    const motif = String(b.colorMotif ?? '').trim()     // optional, up to 100 characters
+    if (motif.length > 100) return fail(res, 400, 'Color motif must be 100 characters or fewer.')
     if (!b.date || b.date < ymd(new Date())) return fail(res, 400, 'Pick a future date.')
     const off = await cn.query(`SELECT 1 FROM blocked_date WHERE blocked_date = $1
       UNION SELECT 1 FROM booking WHERE event_date = $1 AND status_id = (SELECT status_id FROM booking_status WHERE status_name='Confirmed')`, [b.date])
@@ -197,9 +199,9 @@ app.post('/api/bookings', auth('client'), wrap(async (req, res) => {
 
     await cn.query('BEGIN')
     const ins = await cn.query(`INSERT INTO booking (client_id, event_type_id, status_id, event_date, start_time, venue, guest_count,
-        price_per_head, is_outside_city, special_requests)
-      VALUES ($1,$2,(SELECT status_id FROM booking_status WHERE status_name='Pending'),$3,$4,$5,$6,$7,$8,$9) RETURNING booking_id`,
-      [req.user.id, et.event_type_id, b.date, b.startTime || '11:00', b.venue.trim(), guests, rate, !!b.outside, b.requests || null])
+        price_per_head, is_outside_city, special_requests, color_motif)
+      VALUES ($1,$2,(SELECT status_id FROM booking_status WHERE status_name='Pending'),$3,$4,$5,$6,$7,$8,$9,$10) RETURNING booking_id`,
+      [req.user.id, et.event_type_id, b.date, b.startTime || '11:00', b.venue.trim(), guests, rate, !!b.outside, b.requests || null, motif || null])
     const bid = ins.rows[0].booking_id
     await cn.query(`UPDATE booking SET booking_reference_no = $2 WHERE booking_id = $1`, [bid, 'PCS-' + (1000 + bid)])
     for (const id of menuIds) await cn.query(`INSERT INTO booking_menu_item VALUES ($1,$2)`, [bid, id])

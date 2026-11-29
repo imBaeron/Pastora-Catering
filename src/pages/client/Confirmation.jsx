@@ -7,7 +7,7 @@ import { tot, perHead, addonTotal } from '../../utils/pricing'
 export default function Confirmation({ last: b }) {
   const dp = b.pay[0] || b.pending[0]          // the down payment (waiting for admin confirmation if cash)
   const waiting = !b.pay.length
-  const rows = [['Event', b.t], ['Date', b.d], ['Venue', b.v], ['Guests', b.g], ['Rate per head', M(perHead(b))], ...(addonTotal(b) > 0 ? [['Add-ons', M(addonTotal(b))]] : []), ['Total', M(tot(b))],
+  const rows = [['Event', b.t], ['Date', b.d], ['Venue', b.v], ...(b.cm ? [['Color motif', b.cm]] : []), ['Guests', b.g], ['Rate per head', M(perHead(b))], ...(addonTotal(b) > 0 ? [['Add-ons', M(addonTotal(b))]] : []), ['Total', M(tot(b))],
     [`Down payment (${dp.m})${waiting ? ', awaiting confirmation' : ''}`, M(dp.a)], ['Balance', M(tot(b) - dp.a)]]
   return (
     <div className="wrap" style={{ maxWidth: 560 }}>

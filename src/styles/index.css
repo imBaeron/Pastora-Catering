@@ -1,5 +1,5 @@
-:root{--bg:#FAF3E8;--alt:#F2E2C7;--card:#fff;--acc:#D6A45D;--pri:#A66A2C;--ink:#2B190D;--on:#fff;--line:#e6d3b0;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-:root[data-theme="dark"]{--bg:#1a0f07;--alt:#2B190D;--card:#33200f;--acc:#A66A2C;--pri:#D6A45D;--ink:#FAF3E8;--on:#2B190D;--line:#4a3320;color-scheme:dark}
+:root{--bg:#FAF3E8;--alt:#F2E2C7;--card:#fff;--acc:#D6A45D;--pri:#A66A2C;--ink:#2B190D;--on:#fff;--line:#e6d3b0;--ok:#1F6B35;--ok-bg:#E3F1E1;--todo:#A3301C;--todo-bg:#FBE9E4;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme="dark"]{--bg:#1a0f07;--alt:#2B190D;--card:#33200f;--acc:#A66A2C;--pri:#D6A45D;--ink:#FAF3E8;--on:#2B190D;--line:#4a3320;--ok:#8FD19E;--ok-bg:#1F3A26;--todo:#F5A594;--todo-bg:#4A211A;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;font:400 15px/1.55 Poppins,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
@@ -90,7 +90,7 @@ footer{text-align:center;padding:24px;opacity:.7;font-size:13px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px}
 .panel>h3{font-size:1.4rem}
 .panel .card{background:var(--bg)}
-.cats{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 22px}
+.cats{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 10px}
 .pills{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
 .pill{background:var(--alt);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:500}
 .dishes{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin-top:12px}
@@ -116,3 +116,9 @@ footer{text-align:center;padding:24px;opacity:.7;font-size:13px}
 .tick{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:inline-grid;place-items:center;font-size:12px}
 .dish.on .tick{border-color:var(--on)}
 .dish small{display:block;font-weight:400;opacity:.8}
+/* Menu category pills: green and solid when filled, red and dashed when it still needs dishes. The ring marks the one that is open. */
+.cat.done{background:var(--ok-bg);border:1px solid var(--ok);color:var(--ok);font-weight:600}
+.cat.todo{background:var(--todo-bg);border:1px dashed var(--todo);color:var(--todo)}
+.cat.cur{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--pri)}
+.status{margin:0 0 18px;font-size:13px;font-weight:500}
+.status.ok{color:var(--ok)}.status.todo{color:var(--todo)}

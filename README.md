@@ -71,13 +71,14 @@ Or with a terminal: `psql -U postgres -c "CREATE DATABASE \"pastora-catering\""`
 
 ### Step 3: Create the tables and starter data
 
-Run these **four files, in this order, once each**, against the `pastora-catering` database:
+Run these **five files, in this order, once each**, against the `pastora-catering` database:
 
 ```
 database/01_schema.sql
 database/02_rules_and_seed.sql
 database/03_menu_and_dates.sql
 database/04_xendit.sql
+database/05_color_motif.sql
 ```
 
 In pgAdmin, for each file:
@@ -93,6 +94,7 @@ psql -U postgres -d pastora-catering -f database/01_schema.sql
 psql -U postgres -d pastora-catering -f database/02_rules_and_seed.sql
 psql -U postgres -d pastora-catering -f database/03_menu_and_dates.sql
 psql -U postgres -d pastora-catering -f database/04_xendit.sql
+psql -U postgres -d pastora-catering -f database/05_color_motif.sql
 ```
 
 (If `psql` is "not recognized" on Windows, use pgAdmin instead.)
@@ -270,7 +272,7 @@ Make sure PostgreSQL itself is running (it normally starts automatically with yo
 ## 6. Project layout
 
 ```
-database/        SQL files: tables, starter data, menu dishes, Xendit columns
+database/        SQL files: tables, starter data, menu dishes, Xendit columns, color motif
 server/
   index.js       The API: login, bookings, payments, Xendit, webhook
   db.js          Database connection
@@ -304,7 +306,7 @@ In the pgAdmin Query Tool on `pastora-catering`:
 DROP SCHEMA public CASCADE; CREATE SCHEMA public;
 ```
 
-Then repeat **step 3** (all four SQL files, in order) and **step 6** (`npm run seed`).
+Then repeat **step 3** (all five SQL files, in order) and **step 6** (`npm run seed`).
 
 ---
 
@@ -319,6 +321,7 @@ Then repeat **step 3** (all four SQL files, in order) and **step 6** (`npm run s
 | `relation "booking" does not exist` | You skipped step 3 or ran the files in the wrong order. |
 | `already exists` errors when running SQL | The files were already run. Use "Starting over". |
 | `column "xendit_invoice_id" does not exist` | You did not run `database/04_xendit.sql`. |
+| `column "color_motif" does not exist` | You did not run `database/05_color_motif.sql`. Run it, then restart the API. |
 | Login fails right after setup | Run `npm run seed` inside `server/`. |
 | `psql` is not recognized (Windows) | Use pgAdmin to run the SQL files instead. |
 | Port 4000 or 5173 already in use | Close the other program, or change `PORT` in `server/.env` and create a `.env` file in the project root containing `VITE_API_URL=http://localhost:NEWPORT/api`. |

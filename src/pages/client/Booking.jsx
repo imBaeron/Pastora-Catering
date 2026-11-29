@@ -12,7 +12,7 @@ export default function Booking({ date, bookings, setBookings, setLast, setDate,
     addonDishes: ADDON_DISHES, addonServices: ADDON_SERVICES, paymentMethods: Y } = useCatalog()
   const SLOT_ICON = Object.fromEntries(SLOTS.map(s => [s.k, CAT_ICON[s.from[0]]]))   // icon of the slot's first category
   const [err, setErr] = useState('')
-  const [f, setF] = useState({ t: 'Birthday', v: '', h: '11:00', g: 50, out: false, r: '', y: Y[0], menu: {}, ad: { dishes: {}, services: {} } })
+  const [f, setF] = useState({ t: 'Birthday', v: '', h: '11:00', g: 50, out: false, cm: '', r: '', y: Y[0], menu: {}, ad: { dishes: {}, services: {} } })
   const [step, setStep] = useState(1)
   const [slotKey, setSlotKey] = useState(SLOTS[0].k)
   const [addCat, setAddCat] = useState(ADDON_DISHES[0].k)
@@ -29,6 +29,8 @@ export default function Booking({ date, bookings, setBookings, setLast, setDate,
   const detailsDone = guests >= min && f.v.trim() !== ''
   const menuDone = picked === needed
   const valid = detailsDone && menuDone
+  // Menu categories that still need dishes (drives the red/green pills and the "still needed" line)
+  const missing = SLOTS.map(s => ({ s, left: s.n - (f.menu[s.k] || []).length })).filter(x => x.left > 0)
 
   // Menu: 1-dish categories swap the choice, 2-dish categories allow up to n.
   // An extra dish can't repeat a dish already on the menu, so any clash is dropped.
@@ -55,7 +57,7 @@ export default function Booking({ date, bookings, setBookings, setLast, setDate,
   const submit = () => {
     if (!valid) return
     setErr('')
-    api.createBooking({ eventType: f.t, date, startTime: f.h, venue: f.v, guests, outside: f.out, requests: f.r, menu: f.menu, addons: f.ad, paymentMethod: f.y })
+    api.createBooking({ eventType: f.t, date, startTime: f.h, venue: f.v, guests, outside: f.out, colorMotif: f.cm, requests: f.r, menu: f.menu, addons: f.ad, paymentMethod: f.y })
       .then(b => {
         setBookings([...bookings, b]); setDate(null)
         if (b.checkoutUrl) location.href = b.checkoutUrl      // GCash: go to Xendit's checkout page
@@ -87,21 +89,29 @@ export default function Booking({ date, bookings, setBookings, setLast, setDate,
             <label className="opt"><input type="checkbox" checked={f.out} onChange={e => set('out', e.target.checked)} />
               <span>The venue is outside Calbayog City proper (a transportation fee applies and will be quoted by Pastora’s)</span></label>
             <label>Start time<input type="time" value={f.h} onChange={e => set('h', e.target.value)} /></label>
+            <label>Color motif <span className="lg">(optional)</span>
+              <input maxLength={100} placeholder="e.g. blush pink and gold" value={f.cm} onChange={e => set('cm', e.target.value)} /></label>
+            <p className="lg">Pastora’s uses this to match your event setup.</p>
           </>}
 
           {step === 2 && <>
             <h3>Build your menu</h3>
-            <p className="lg">Your event includes the dishes below. Pick a category, then tap the dishes you want. {picked} of {needed} chosen.</p>
+            <p className="lg">Every category below is required. Pick a category, then tap the dishes you want. {picked} of {needed} chosen.</p>
             <div className="cats" role="group" aria-label="Menu categories">
               {SLOTS.map(s => {
-                const n = (f.menu[s.k] || []).length
+                const n = (f.menu[s.k] || []).length, ok = n >= s.n
+                // done = filled (green, solid, check mark), todo = still needs dishes (red, dashed), cur = the category open below
                 return (
-                  <button type="button" key={s.k} className={`cat ${s.k === slotKey ? 'on' : ''}`} aria-pressed={s.k === slotKey} onClick={() => setSlotKey(s.k)}>
-                    <span aria-hidden="true">{SLOT_ICON[s.k]}</span> {s.label} <span className="count">{n === s.n ? '✓' : `${n}/${s.n}`}</span>
+                  <button type="button" key={s.k} className={`cat ${ok ? 'done' : 'todo'} ${s.k === slotKey ? 'cur' : ''}`} aria-pressed={s.k === slotKey}
+                    aria-label={`${s.label}: ${n} of ${s.n} chosen, ${ok ? 'complete' : `needs ${s.n - n} more`}`} onClick={() => setSlotKey(s.k)}>
+                    <span aria-hidden="true">{SLOT_ICON[s.k]}</span> {s.label} <span className="count">{ok ? `✓ ${n}/${s.n}` : `${n}/${s.n}`}</span>
                   </button>
                 )
               })}
             </div>
+            {missing.length === 0
+              ? <p className="status ok">✓ Every category is filled. You can continue.</p>
+              : <p className="status todo">Still needed: {missing.map(({ s, left }) => s.label + (left > 1 ? ` (${left} more)` : '')).join(', ')}.</p>}
             <h3><span aria-hidden="true">{SLOT_ICON[slot.k]}</span> {slot.label}</h3>
             <p className="lg">Choose {slot.n}. {cur.length} selected.</p>
             {slot.from.map(c => (
@@ -171,7 +181,7 @@ export default function Booking({ date, bookings, setBookings, setLast, setDate,
           {err && <p className="err">{err}</p>}
         </div>
 
-        <Summary perHead={perHead} guests={guests} base={base} extras={extras} total={total} picked={picked} needed={needed} out={f.out} gcash={f.y === 'GCash'} />
+        <Summary perHead={perHead} guests={guests} base={base} extras={extras} total={total} picked={picked} needed={needed} out={f.out} motif={f.cm.trim()} gcash={f.y === 'GCash'} />
       </form>
     </div>
   )

@@ -21,6 +21,7 @@ function BookingCard({ b }) {
           <div className="row"><span>Date</span><b>{b.d}</b></div>
           {b.h && <div className="row"><span>Start time</span><b>{b.h}</b></div>}
           <div className="row"><span>Venue</span><b>{b.v || '-'}</b></div>
+          {b.cm && <div className="row"><span>Color motif</span><b>{b.cm}</b></div>}
           <div className="row"><span>Guests</span><b>{b.g}</b></div>
           {b.out && <p className="lg">Venue is outside Calbayog City proper. Pastora’s will quote the transportation fee.</p>}
 
