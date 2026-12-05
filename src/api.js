@@ -1,6 +1,8 @@
 // Put this at src/api.js. All talking to the server goes through here.
 const BASE = import.meta.env.VITE_API_URL || 'http://localhost:4000/api'
 
+console.log('[api] Using API:', BASE)
+
 let token = localStorage.getItem('pc_token') || ''
 export const setToken = t => { token = t || ''; t ? localStorage.setItem('pc_token', t) : localStorage.removeItem('pc_token') }
 export const hasToken = () => !!token

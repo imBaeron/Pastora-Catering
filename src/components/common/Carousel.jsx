@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { SLIDES } from '../../data/menu'
-import { ph } from '../../utils/placeholders'
+import { pic } from '../../utils/placeholders'
 
 export default function Carousel() {
   const [i, setI] = useState(0)
@@ -12,10 +12,10 @@ export default function Carousel() {
   return (
     <div className="car">
       <div className="trk" style={{ transform: `translateX(-${i * 100}%)` }}>
-        {SLIDES.map(([name, c]) => (
+        {SLIDES.map(([name, c, src]) => (
           <div className="slide" key={name}>
-            <img src={ph(name + ' photo', c)} alt={name} />
-            <div className="cap"><b>{name}</b><br />Placeholder photo</div>
+            <img src={pic(name, c, src)} alt={name} />
+            <div className="cap"><b>{name}</b></div>
           </div>
         ))}
       </div>

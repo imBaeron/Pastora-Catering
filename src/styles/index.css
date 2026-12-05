@@ -11,6 +11,7 @@ header{position:sticky;top:env(safe-area-inset-top,0px);z-index:11;background:va
 .nav{display:flex;align-items:center;gap:18px;max-width:1080px;margin:auto;padding:10px 16px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font:700 1.15rem 'Playfair Display',serif;text-decoration:none;margin-right:auto}
 .logo{width:36px;height:36px;border-radius:50%;background:var(--pri);color:var(--on);display:grid;place-items:center;font-size:1rem}
+.logo-img{width:46px;height:46px;border-radius:50%;object-fit:contain;display:block}
 .nav a.l{text-decoration:none;font-weight:500;padding:4px 0;border-bottom:2px solid transparent}
 .nav a.on{border-color:var(--pri)}
 .wrap{max-width:1080px;margin:auto;padding:24px 16px}

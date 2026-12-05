@@ -6,7 +6,12 @@ import jwt from 'jsonwebtoken'
 import { pool, q } from './db.js'
 
 const app = express()
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }))
+app.use(cors({
+    origin: [
+      'http://localhost:5173',
+      'http://192.168.1.12:5173'
+    ]
+}))
 app.use(express.json())
 
 const fail = (res, code, msg) => res.status(code).json({ error: msg })
@@ -337,4 +342,7 @@ app.patch('/api/bookings/:ref/status', auth('admin'), wrap(async (req, res) => {
   }
 }))
 
-app.listen(process.env.PORT || 4000, () => console.log(`API running on http://localhost:${process.env.PORT || 4000}`))
+const PORT = process.env.PORT || 4000
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`API running on port ${PORT}`)
+})

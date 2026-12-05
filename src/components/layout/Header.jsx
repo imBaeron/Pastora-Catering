@@ -10,8 +10,7 @@ export default function Header({ user, page, onLogout, theme, onToggleTheme }) {
   return (
     <header>
       <div className="nav">
-        {/* Replace the P badge with <img src="/images/logo/logo.png" /> */}
-        <a className="brand" href="#home"><span className="logo">P</span>Pastora’s Catering</a>
+        <a className="brand" href="#home"><img className="logo-img" src="/images/logo/logo.png" alt="" />Pastora’s Catering</a>
         {LINKS[user ? user.role : 'guest'].map(([k, n]) => <a key={k} className={`l ${on(k) ? 'on' : ''}`} href={`#${k}`}>{n}</a>)}
         <button className="theme" onClick={onToggleTheme} aria-label="Toggle night mode">{theme === 'dark' ? '☀ Light mode' : '☾ Night mode'}</button>
         {user && <><span className="chip">{user.name}</span><a className="l" href="#home" onClick={onLogout}>Log out</a></>}
